@@ -96,7 +96,7 @@ function courbeDuJour() {
   if (!auj) { const der = all[all.length - 1]; return box("info", `🌡️ <b>Pas encore de température ce matin.</b> Dernière mesure : ${deg(der.t)} le ${fr(der.d)}. Note-la dès que tu peux : c'est elle qui fait avancer la courbe.`); }
   const avant = all.filter((r) => r.d < t), prev = avant[avant.length - 1];
   const dl = prev ? auj.t - prev.t : null;
-  const ev = dl === null ? "" : Math.abs(dl) < 0.05 ? `stable par rapport au ${fr2(prev.d)}` : `${dl > 0 ? "+" : "−"}${String(Math.abs(dl).toFixed(2)).replace(".", ",")} °C par rapport au ${fr2(prev.d)}`;
+  const ev = dl === null ? "" : Math.abs(dl) < 0.02 ? `stable par rapport au ${fr2(prev.d)}` : `${dl > 0 ? "+" : "−"}${String(Math.abs(dl).toFixed(2)).replace(".", ",")} °C par rapport au ${fr2(prev.d)}`;
   const o = ovulationEstimee(), rg = regles().filter((d) => d <= t), debut = rg.length ? rg[rg.length - 1] : null;
   const finR = debut ? rows("cycle_temperature").filter((r) => r["Cycle Status"] === "❌ Fin des Règles" && r.Date >= debut).map((r) => r.Date).sort()[0] : null;
   const jc = debut ? diffDays(t, debut) + 1 : null, cm = cycleMoyen().val;
@@ -104,7 +104,14 @@ function courbeDuJour() {
   if (auj.t >= 37.5) { titre = "🤒 Très haut : peut-être de la fièvre"; detail = "Si tu es malade, cette mesure peut fausser la courbe. Note-le dans « Notes particulières »."; typ = "warn"; }
   else if (o.statut === "confirmée") {
     const jh = diffDays(t, o.hausse) + 1;
-    if (auj.t > o.base) {
+    // tendance : les 3 derniers matins baissent chacun, et ce matin est 0,2 °C sous le plus haut des 5 matins d'avant
+    const der = avant.slice(-3).concat([auj]), pic5 = Math.max(...avant.slice(-5).map((r) => r.t));
+    const baisse = der.length === 4 && der.every((r, i) => !i || r.t <= der[i - 1].t) && auj.t <= pic5 - 0.2 && diffDays(t, der[0].d) <= 6;
+    const ligne = String(o.base.toFixed(2)).replace(".", ",") + " °C";
+    if (auj.t > o.base && baisse && jh < 16) {
+      if (jh >= 10) { titre = "📉 En train de redescendre : les règles arrivent peut-être bientôt"; detail = `Elle baisse depuis quelques jours, mais elle est encore au-dessus de ta ligne de base (${ligne}) : ce n'est pas fini, il reste une chance 🤞. Si elle passe sous la ligne, les règles arrivent en général dans 1 à 2 jours. Si elle reste haute après le ${fr2(addDays(o.hausse, 15))}, fais un test.`; typ = "warn"; }
+      else { titre = "↘️ Ça redescend un peu, mais ça reste au-dessus de ta ligne"; detail = `Jour ${jh} de la phase haute. Des variations arrivent souvent ; tant qu'elle reste au-dessus de ${ligne}, la phase haute continue.`; }
+    } else if (auj.t > o.base) {
       if (jh >= 16) { titre = "🧪 Toujours en haut depuis " + jh + " jours : fais un test de grossesse !"; detail = "Une phase haute de 16 jours ou plus sans règles est souvent un bon signe 🤞."; typ = "ok"; }
       else { titre = "📈 Toujours en haut : encore une chance d'être enceinte 🤞"; detail = `Jour ${jh} de la phase haute, après l'ovulation.${jh >= 11 ? " Si elle reste haute après le " + fr2(addDays(o.hausse, 15)) + ", fais un test." : ""}`; typ = "ok"; }
     } else if (jh >= 10) { titre = "📉 En baisse : les règles vont sûrement arriver"; detail = "Dans 1 à 2 jours en général. Ce sera le jour 1 d'un nouveau cycle : note-le avec « 🩸 Début des Règles »."; typ = "warn"; }
@@ -143,7 +150,7 @@ function ovulationsBlock() {
   const vus = L.filter((c) => c.o.statut === "confirmée"), moy = vus.length ? avg(vus.map((c) => c.jOv)) : null;
   const durees = L.filter((c) => c.duree && c.duree >= 15 && c.duree <= 90).map((c) => c.duree);
   const jTxt = (c) => "J" + c.jOv + (c.jOvFin ? "-" + c.jOvFin : "");
-  let h = `<h4>📋 Jour d'ovulation de chaque cycle</h4><div class="box info">` + L.map((c) => {
+  const liste = L.map((c) => {
     const lib = `<b>Cycle ${c.n}</b> <span class="muted">(${fr2(c.debut)}${c.fin ? " → " + fr2(addDays(c.fin, -1)) + ", " + c.duree + " j" : ", en cours"})</span> : `;
     let v;
     if (c.o.manuel) v = `🥚 <b>${jTxt(c)}</b> (le ${fr2(c.o.ovul)}, ✏️ corrigé par toi)`;
@@ -153,11 +160,11 @@ function ovulationsBlock() {
     else v = c.fin ? "❌ pas de montée vue sur la courbe (cycle peut-être sans ovulation)" : "⏳ pas encore de montée";
     return lib + v + (c.pic ? ` <span class="muted">· test positif le ${fr2(c.pic)}</span>` : "");
   }).join("<br>");
-  h += `<hr style="margin:.5rem 0">📊 <b>Moyenne : ovulation vers le J${moy !== null ? Math.round(moy) : "?"}</b>${vus.length ? ` <span class="muted">(sur ${vus.length} cycle(s) confirmé(s)${vus.length > 1 ? `, du J${Math.min(...vus.map((c) => c.jOv))} au J${Math.max(...vus.map((c) => c.jOv))}` : ""})</span>` : ' <span class="muted">(aucune ovulation confirmée pour l\'instant)</span>'}`;
+  let h = `<h4>📋 Jour d'ovulation de chaque cycle</h4><div class="box info">📊 <b>Moyenne : ovulation vers le J${moy !== null ? Math.round(moy) : "?"}</b>${vus.length ? ` <span class="muted">(sur ${vus.length} cycle(s) confirmé(s)${vus.length > 1 ? `, du J${Math.min(...vus.map((c) => c.jOv))} au J${Math.max(...vus.map((c) => c.jOv))}` : ""})</span>` : ' <span class="muted">(aucune ovulation confirmée pour l\'instant)</span>'}`;
   if (durees.length) h += `<br>🔁 Durée moyenne d'un cycle : <b>${Math.round(avg(durees))} jours</b> <span class="muted">(sur ${durees.length} cycle(s) terminé(s)${durees.length > 1 ? `, de ${Math.min(...durees)} à ${Math.max(...durees)} jours` : ""})</span>`;
   const ecart = vus.length > 1 ? Math.max(...vus.map((c) => c.jOv)) - Math.min(...vus.map((c) => c.jOv)) : 0;
   h += `<br>🌸 <b>Avec le SOPK, chaque cycle est différent</b> : la moyenne est un repère, pas une prévision.${ecart >= 4 ? ` Tes ovulations varient de ${ecart} jours d'un cycle à l'autre.` : ""} Pour savoir où tu en es <b>ce cycle-ci</b>, fie-toi à ta courbe de ce mois et à tes tests d'ovulation, pas à la moyenne.`;
-  h += `</div><p class="muted">J1 = premier jour des règles. Le jour d'ovulation est le dernier matin bas avant la montée de température. Pour qu'un cycle soit compté, note bien chaque « 🩸 Début des Règles ».</p>`;
+  h += `</div>` + fold(`🥚 Voir chaque cycle (${L.length})`, liste, false) + `<p class="muted">J1 = premier jour des règles. Le jour d'ovulation est le dernier matin bas avant la montée de température. Pour qu'un cycle soit compté, note bien chaque « 🩸 Début des Règles ».</p>`;
   const opts = L.map((c) => `Cycle ${c.n} (début le ${fr2(c.debut)})`), corr = ovCorr();
   h += fold("✏️ Corriger le jour d'ovulation d'un cycle", `<p class="muted">Si tu sais quand tu as ovulé (test positif, échographie, ou courbe que tu lis autrement), écris la date : elle remplace le calcul de l'appli et compte dans la moyenne.</p>
   <div class="row">${sel("ovcCycle", "Quel cycle ?", opts, opts[0])}${dateField("ovcDate", "🥚 Date d'ovulation", L[0].o.ovul || L[0].debut, today())}</div>
