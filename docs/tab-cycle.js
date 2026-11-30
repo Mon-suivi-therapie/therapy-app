@@ -87,13 +87,21 @@ function majCycleBadge() { const el = $("cycBadge"); if (!el) return; try { el.i
 S.badgeJour = today();
 setInterval(() => { if (today() !== S.badgeJour) { S.badgeJour = today(); majCycleBadge(); } }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) majCycleBadge(); });
+// ---------- jours sans température (réveil tardif, maladie…) : ligne enregistrée sans température, raison dans la note ----------
+const PRISE_T = "Non, je l'ai prise";
+const SANS_T = ["⏰ Réveil tardif", "😴 Mauvaise nuit (réveillée souvent)", "🤒 Malade / fièvre", "🙈 Oubli", "✏️ Autre raison"];
+const SANS_PREF = "🚫 Pas de température : ";
 // ---------- phrase du jour sous la courbe : ce que dit la température de ce matin ----------
 function courbeDuJour() {
   const t = today(), all = rows("cycle_temperature").map((r) => ({ d: r.Date, t: num(r["Température"]) })).filter((r) => r.t !== null && r.t > 34 && r.t < 39).sort((a, b) => a.d.localeCompare(b.d));
   if (!all.length) return "";
   const deg = (x) => String(x.toFixed(2)).replace(".", ",") + " °C";
   const auj = all.find((r) => r.d === t);
-  if (!auj) { const der = all[all.length - 1]; return box("info", `🌡️ <b>Pas encore de température ce matin.</b> Dernière mesure : ${deg(der.t)} le ${fr(der.d)}. Note-la dès que tu peux : c'est elle qui fait avancer la courbe.`); }
+  if (!auj) {
+    const der = all[all.length - 1], sans = rows("cycle_temperature").find((r) => r.Date === t && String(r.Note || "").startsWith(SANS_PREF));
+    if (sans) return box("info", `<span style="font-size:1.15rem"><b>🚫 Pas de température aujourd'hui</b></span><br>${esc(String(sans.Note).slice(SANS_PREF.length))}. Pas grave : un jour sans mesure ne fausse pas la courbe, elle reprend demain matin. Dernière mesure : ${deg(der.t)} le ${fr(der.d)}.`);
+    return box("info", `🌡️ <b>Pas encore de température ce matin.</b> Dernière mesure : ${deg(der.t)} le ${fr(der.d)}. Note-la dès que tu peux : c'est elle qui fait avancer la courbe.<br><span class="muted">Pas pu la prendre aujourd'hui ? Touche la raison :</span><br>${SANS_T.map((s, i) => btn(s, "sanst", "sec", `data-r="${i}"`)).join(" ")}`);
+  }
   const avant = all.filter((r) => r.d < t), prev = avant[avant.length - 1];
   const dl = prev ? auj.t - prev.t : null;
   const ev = dl === null ? "" : Math.abs(dl) < 0.02 ? `stable par rapport au ${fr2(prev.d)}` : `${dl > 0 ? "+" : "−"}${String(Math.abs(dl).toFixed(2)).replace(".", ",")} °C par rapport au ${fr2(prev.d)}`;
@@ -204,6 +212,7 @@ function renderCycleEssai() {
   ${field("cDate", "🗓️ Date de l'événement", "date", today())}
   <div class="row">${sel("cStatus", "Statut du jour", ["Aucun Status", "🩸 Début des Règles", "❌ Fin des Règles", "💧 Spotting (Pertes)", "🥚 Test d'Ovulation Positif"])}
   ${field("cTemp", "Température basale (°C)", "number", "36.5", 'step="0.05" min="35" max="41"')}</div>
+  ${sel("cSansT", "🚫 Pas de température ce jour-là ?", [PRISE_T, ...SANS_T])}
   ${chk("cRap", "💞 Rapport sexuel ce jour-là")}
   ${field("cNote", "Notes particulières")}
   ${btn("📊 Enregistrer cette journée", "savecycle")}
@@ -380,10 +389,16 @@ function renderRdv() {
 }
 
 const ACT_CYCLE = {
+  async sanst(a) { // bouton rapide sous la courbe : pas de température ce matin
+    const st = SANS_T[+a.dataset.r];
+    const ok = await ins("cycle_temperature", { Date: today(), "Cycle Status": "Aucun Status", "Température": null, "Rapport Sexuel": "Non", Note: SANS_PREF + st, "Mode Parcours": "Essai Bébé" });
+    if (ok) { toast("👍 Noté : pas de température aujourd'hui"); render(); }
+  },
   cycprev() { const a = S.cycNums || [], k = a.indexOf(S.cycVue); if (k > 0) { S.cycVue = a[k - 1]; dessineCourbe(); } },
   cycnext() { const a = S.cycNums || [], k = a.indexOf(S.cycVue); if (k >= 0 && k < a.length - 1) { S.cycVue = a[k + 1]; dessineCourbe(); } },
   async savecycle() {
-    const ok = await ins("cycle_temperature", { Date: val("cDate"), "Cycle Status": val("cStatus"), "Température": parseFloat(val("cTemp")), "Rapport Sexuel": ck("cRap") ? "Oui" : "Non", Note: val("cNote"), "Mode Parcours": "Essai Bébé" });
+    const st = val("cSansT"), sans = st && st !== PRISE_T, note = val("cNote");
+    const ok = await ins("cycle_temperature", { Date: val("cDate"), "Cycle Status": val("cStatus"), "Température": sans ? null : parseFloat(val("cTemp")), "Rapport Sexuel": ck("cRap") ? "Oui" : "Non", Note: sans ? SANS_PREF + st + (note ? " · " + note : "") : note, "Mode Parcours": "Essai Bébé" });
     if (ok) { toast("🎉 Sauvegardé !"); render(); }
   },
   impvoir() {
