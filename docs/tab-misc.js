@@ -110,7 +110,38 @@ function renderHisto() {
     const d = rows(t);
     if (!d.length && !["historique_prises", "cycle_temperature"].includes(t)) return "";
     return fold(`${esc(titre)} (${d.length})`, d.length ? editable(t, d, opt) : `<p class="muted">Aucune donnée enregistrée pour le moment.</p>`);
-  }).join("");
+  }).join("") + histoAutres();
+}
+// les autres suivis (enregistrés dans la config) : affichés ici en lecture, du plus récent au plus ancien
+function histoAutres() {
+  const lst = (a) => (Array.isArray(a) ? a.filter(Boolean).join(", ") : a ?? "");
+  const nb = (v) => (v === null || v === undefined || v === "" ? "" : String(v).replace(".", ","));
+  const parJour = (o, f) => Object.keys(o || {}).sort().reverse().map((d) => ({ Date: fr(d), ...f(o[d], d) }));
+  const S_ = [
+    ["😴 Mon appareil pour l'apnée (nuits)", ["Date", "Appareil", "Heures", "Fuites (L/min)", "Événements / heure"],
+      parJour(cfg(26).nuits, (v) => ({ Appareil: v.use || "", Heures: num(v.h) === null ? "" : fmtH(v.h), "Fuites (L/min)": nb(v.fuites), "Événements / heure": nb(v.iah) }))],
+    ["💭 Mon humeur", ["Date", "Humeur", "Note"],
+      parJour(cfg(14).jours, (v) => { const x = HUMEURS.find((y) => y[0] === Math.round(v.h)); return { Humeur: x ? x[1] + " " + x[2] : "", Note: v.note || "" }; })],
+    ["🤧 Mes symptômes du jour", ["Date", "Intensité", "Symptômes"],
+      parJour(cfg(27).jours, (v) => ({ "Intensité": v.force || "", "Symptômes": lst([...(v.s || []), v.autre]) }))],
+    ["📖 Mes crises notées", ["Date", "Heure", "Type", "Intensité", "Durée", "Ce que j'ai ressenti", "Note"],
+      (cfg(25).ep || []).slice().sort((a, b) => (b.date + (b.heure || "")).localeCompare(a.date + (a.heure || ""))).map((x) => ({ Date: fr(x.date), Heure: x.heure || "", Type: x.type || "", "Intensité": x.i || "", "Durée": x.duree || "", "Ce que j'ai ressenti": lst([...(x.s || []), ...(x.d || []), ...(x.a || [])]), Note: lst([x.act, x.cote, x.ppc, x.note]) }))],
+    ["🚶 Mon quotidien (pas, activité, repas)", ["Date", "Pas", "Activité", "Minutes", "Eau (verres)", "Repas"],
+      parJour(cfg(18).jours, (v) => ({ Pas: num(v.pas) === null ? "" : Math.round(num(v.pas)).toLocaleString("fr-FR"), "Activité": v.act || "", Minutes: nb(v.min), "Eau (verres)": nb(v.eau), Repas: lst(v.repas) }))],
+    ["🌸 Mes points SOPK", ["Date", "Acné", "Pilosité", "Cheveux", "Tour de taille", "Symptômes", "Note"],
+      parJour(cfg(19).jours, (v) => ({ "Acné": nb(v.acne), "Pilosité": nb(v.poils), Cheveux: nb(v.cheveux), "Tour de taille": nb(v.taille), "Symptômes": lst(v.sym), Note: v.note || "" }))],
+    ["🩺 Ma tension", ["Date", "Heure", "Tension", "Pouls", "Position", "Symptômes", "Note"],
+      (cfg(15).releves || []).slice().sort((a, b) => (b.date + (b.heure || "")).localeCompare(a.date + (a.heure || ""))).map((r) => ({ Date: fr(r.date), Heure: r.heure || "", Tension: `${r.s / 10}/${r.d / 10}`, Pouls: nb(r.pouls), Position: r.pos || "", "Symptômes": lst(r.sym), Note: r.note || "" }))],
+    ["🤰 Mon journal de grossesse", ["Date", "Symptômes", "Gêne", "Tension", "Mouvements", "Poids", "Note"],
+      parJour(cfg(11).jours, (v) => ({ "Symptômes": lst(v.sym), "Gêne": nb(v.gene), Tension: v.tension || "", Mouvements: v.mvts || "", Poids: nb(v.poids), Note: v.note || "" }))],
+    ["⏱️ Mes séances de contractions", ["Date", "Heure", "Résumé"], (cfg(12).seances || []).map((x) => ({ Date: x.date, Heure: x.heure, "Résumé": x.resume }))],
+    ["👶 Mes séances de mouvements du bébé", ["Date", "Heure", "Résumé"], (cfg(13).seances || []).map((x) => ({ Date: x.date, Heure: x.heure, "Résumé": x.resume }))],
+    ["🍼 Mes tétées", ["Date", "Heure", "Côté"], (cfg(17).tetees || []).slice().sort((a, b) => b.t - a.t).map((x) => { const d = new Date(x.t); return { Date: d.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }), Heure: d.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }), "Côté": x.c }; })],
+    ["🌷 Mon journal post-partum", ["Date", "Ressenti", "Note"], parJour(cfg(17).jours, (v) => ({ Ressenti: lst(v.sym), Note: v.note || "" }))],
+    ["📝 Mon journal libre", ["Date", "Heure", "Thème", "Texte"], (cfg(22).notes || []).slice().sort((a, b) => (String(b.date || "") + (b.heure || "")).localeCompare(String(a.date || "") + (a.heure || ""))).map((x) => ({ Date: x.date ? fr(x.date) : "", Heure: x.heure || "", "Thème": x.tag || "", Texte: x.t || "" }))],
+  ].filter(([, , L]) => L.length);
+  if (!S_.length) return "";
+  return `<h3>📒 Mes autres suivis</h3><p class="muted">Ici pour tout retrouver au même endroit. Pour modifier ou supprimer, va dans la page de ce suivi.</p>` + S_.map(([t, cols, L]) => fold(`${t} (${L.length})`, table(cols, L))).join("");
 }
 
 function renderBientot(titre) {
