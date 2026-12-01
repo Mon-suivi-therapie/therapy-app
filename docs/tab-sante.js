@@ -142,13 +142,28 @@ function ppcBlock(date) {
   <div class="row">${field("ppcH", "⏱️ Heures d'utilisation (ex : 8:31)", "text", fmtHin(x.h), 'placeholder="8:31" inputmode="numeric" autocomplete="off"')}${field("ppcFu", "💨 Fuites (L/min)", "number", x.fuites ?? "", 'min="0" step="0.1" inputmode="decimal"')}${field("ppcIah", "📉 Événements (apnées) / heure", "number", x.iah ?? "", 'min="0" step="0.1" inputmode="decimal"')}</div>
   ${btn("💾 Enregistrer l'appareil de cette nuit", "ppcsave", "", `data-d="${date}"`)}<div id="ppcLive">${x.use ? ppcMsg(x.use, x.h ?? null, x.iah ?? null, x.fuites ?? null) : ""}</div>`;
   if (N.filter(([, v]) => num(v.h) !== null || num(v.iah) !== null || num(v.fuites) !== null).length >= 2) h += `<div class="chart" style="height:280px"><canvas id="chPpc"></canvas></div>`;
-  const R = N.filter(([d]) => d >= addDays(date, -6) && d <= date);
-  if (R.length >= 2) {
-    const hs = R.map(([, v]) => num(v.h)).filter((v) => v !== null), is = R.map(([, v]) => num(v.iah)).filter((v) => v !== null);
-    h += `<p class="muted">📊 7 derniers jours : appareil porté ${R.filter(([, v]) => v.use !== "Non").length} nuit(s) sur ${R.length} notée(s)${hs.length ? `, ${hs.filter((v) => v >= 4).length} nuit(s) à 4 h ou plus (moyenne ${fmtH(avg(hs))})` : ""}${is.length ? `, ${r1(avg(is))} événement(s) par heure en moyenne` : ""}.</p>`;
-  }
+  if (N.length) h += fold("📊 Mes moyennes : semaine, mois, 3 mois, année", ppcMoyennes(), false);
   if (N.length) h += fold(`📋 Mes dernières nuits (${N.length})`, `<div class="tw"><table><thead><tr><th>Nuit du matin</th><th>Appareil</th><th>Heures</th><th>Fuites (L/min)</th><th>Événements / heure</th><th></th></tr></thead><tbody>${N.slice(0, 14).map(([d, v]) => `<tr><td>${fr(d)}</td><td>${esc(v.use || "")}</td><td>${v.h === null || v.h === undefined ? "" : fmtH(v.h)}</td><td>${v.fuites ?? ""}</td><td>${v.iah ?? ""}</td><td><button class="b del" data-act="ppcdel" data-d="${d}" title="Supprimer">🗑️</button></td></tr>`).join("")}</tbody></table></div>`);
   return h;
+}
+// moyennes sur 7, 30, 90 et 365 jours (jusqu'à aujourd'hui) : heures d'appareil, événements par heure, fuites
+function ppcMoyennes() {
+  const t = today(), N = Object.entries(ppcNuits());
+  const P = [["📅 Semaine", 7], ["🗓️ Mois", 30], ["📆 3 mois", 90], ["🎂 Année", 365]];
+  const lignes = P.map(([nom, j]) => {
+    const R = N.filter(([d]) => d > addDays(t, -j) && d <= t);
+    if (!R.length) return `<tr><td><b>${nom}</b><br><span class="muted">${j} j</span></td><td colspan="4" class="muted">aucune nuit notée</td></tr>`;
+    const hs = R.map(([, v]) => num(v.h)).filter((v) => v !== null), is = R.map(([, v]) => num(v.iah)).filter((v) => v !== null), fs = R.map(([, v]) => num(v.fuites)).filter((v) => v !== null);
+    const porte = R.filter(([, v]) => v.use !== "Non").length;
+    const ic = (x) => (x < 5 ? "✅" : x < 15 ? "🙂" : x < 30 ? "⚠️" : "🚨");
+    return `<tr><td><b>${nom}</b><br><span class="muted">${j} j</span></td>
+      <td>${porte} / ${R.length}<br><span class="muted">nuits</span></td>
+      <td>${hs.length ? `<b>${fmtH(avg(hs))}</b><br><span class="muted">${hs.filter((v) => v >= 4).length} nuit(s) ≥ 4 h</span>` : "—"}</td>
+      <td>${is.length ? `${ic(Math.round(avg(is) * 10) / 10)} <b>${r1(avg(is))}</b>/h<br><span class="muted">de ${r1(Math.min(...is))} à ${r1(Math.max(...is))}</span>` : "—"}</td>
+      <td>${fs.length ? `<b>${r1(avg(fs))}</b> L/min` : "—"}</td></tr>`;
+  }).join("");
+  return `<div class="tw"><table><thead><tr><th>Période</th><th>Appareil porté</th><th>⏱️ Sommeil moyen avec l'appareil</th><th>📉 Événements (apnées)</th><th>💨 Fuites</th></tr></thead><tbody>${lignes}</tbody></table></div>
+  <p class="muted">Les moyennes se font sur les nuits notées. Événements : moins de 5 par heure = normal (✅), 5 à 15 = léger (🙂), 15 à 30 = élevé (⚠️), plus de 30 = très élevé (🚨).</p>`;
 }
 function ppcFicheLignes() {
   const t = today(), R = Object.entries(ppcNuits()).filter(([d]) => d >= addDays(t, -30));

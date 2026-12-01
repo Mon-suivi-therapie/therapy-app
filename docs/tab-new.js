@@ -239,9 +239,11 @@ function gpCorr(L) {
   const sxy = L.reduce((s, x) => s + (x.ref - mx) * (x.g - my), 0), sx = Math.sqrt(L.reduce((s, x) => s + (x.ref - mx) ** 2, 0)), sy = Math.sqrt(L.reduce((s, x) => s + (x.g - my) ** 2, 0));
   return sx && sy ? sxy / (sx * sy) : null;
 }
-function glyPasBlock() {
+// zone repliable (fermée au départ)
+function glyPasBlock() { return fold("🔗 Lien entre ma glycémie et mes pas", glyPasContenu(), false); }
+function glyPasContenu() {
   const M = gpMesures(), obj = pasObjectif(), fmt = (n) => Math.round(n).toLocaleString("fr-FR");
-  let h = `<h4>🔗 Lien entre ma glycémie et mes pas</h4><p class="muted">Tu mesures ta glycémie 2 fois par semaine (lundi ou mardi à jeun, vendredi ou samedi après un repas). Le site compare chaque mesure avec tes pas : ceux de la <b>veille</b> pour la glycémie à jeun, ceux du <b>jour même</b> pour celle après un repas. <b>Note tes pas aussi la veille des jours de mesure.</b></p>`;
+  let h = `<p class="muted">Tu mesures ta glycémie 2 fois par semaine (lundi ou mardi à jeun, vendredi ou samedi après un repas). Le site compare chaque mesure avec tes pas : ceux de la <b>veille</b> pour la glycémie à jeun, ceux du <b>jour même</b> pour celle après un repas. <b>Note tes pas aussi la veille des jours de mesure.</b></p>`;
   if (!M.length) return h + `<p class="muted">Dès que tu as noté des glycémies, elles apparaissent ici avec tes pas.</p>`;
   const avec = M.filter((x) => x.ref !== null), sans = M.length - avec.length;
   if (sans) h += `<p class="muted">📝 ${sans} mesure(s) sans nombre de pas noté pour la période concernée : elles ne sont pas comparées.</p>`;
