@@ -57,10 +57,10 @@ function paliers(info, nom = "") {
   // tableau : chaque palier et les symptômes notés pendant ce palier
   const passes = c.filter((p) => p.debut <= t);
   if (passes.length) {
-    h += `<p><b>📈 Symptômes selon les paliers</b></p><div class="tw"><table><thead><tr><th>Palier</th><th>Période</th><th>Jours avec symptômes</th><th>3 premiers jours</th><th>Les plus fréquents</th></tr></thead><tbody>${passes.map((p) => {
+    h += fold("📈 Symptômes selon les paliers", `<div class="tw"><table><thead><tr><th>Palier</th><th>Période</th><th>Jours avec symptômes</th><th>3 premiers jours</th><th>Les plus fréquents</th></tr></thead><tbody>${passes.map((p) => {
       const s = statsPalier(p), pc = s.n ? Math.round((s.avec / s.n) * 100) : 0;
       return `<tr${p === cur ? ' style="font-weight:700"' : ""}><td>${palierNom(p)}<br><span class="muted">${palierDesc(p)}</span></td><td>${fr2(p.debut)} → ${p.fin && p.fin < t ? fr2(p.fin) : "aujourd'hui"} (${s.n} j)</td><td>${s.avec} / ${s.n} (${pc} %)</td><td>${Math.min(3, s.n) ? s.debut3 + " / " + Math.min(3, s.n) : "—"}</td><td>${s.top.length ? esc(s.top.map(([k, v]) => `${k} (${v})`).join(", ")) : "—"}</td></tr>`;
-    }).join("")}</tbody></table></div><p class="muted">Les symptômes viennent de « J'ai un symptôme aujourd'hui » et des effets cochés en enregistrant tes prises.</p>`;
+    }).join("")}</tbody></table></div><p class="muted">Les symptômes viennent de « J'ai un symptôme aujourd'hui » et des effets cochés en enregistrant tes prises.</p>`, false);
   }
   // consigne du médecin : revenir au palier d'avant et y rester
   if (t >= c[0].debut && !cur.retour && cur.idx > 0 && nom) {
