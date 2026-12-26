@@ -93,7 +93,8 @@ const SANS_T = ["⏰ Réveil tardif", "😴 Mauvaise nuit (réveillée souvent)"
 const SANS_PREF = "🚫 Pas de température : ";
 // heure de prise et mauvaise nuit : écrites au début de la note (« 🕗 8:30 · 😴 Mauvaise nuit · … »)
 const HEURE_T = "8:30", HEURE_PREF = "🕗 ", NUIT_TXT = "😴 Mauvaise nuit";
-const tInfos = (note) => { const n = String(note || ""), m = n.match(/🕗 (\d{1,2}):(\d{2})/); return { heure: m ? +m[1] + ":" + m[2] : null, min: m ? +m[1] * 60 + +m[2] : null, nuit: n.includes(NUIT_TXT) }; };
+// sans heure notée = l'heure habituelle (8:30)
+const tInfos = (note) => { const n = String(note || ""), m = n.match(/🕗 (\d{1,2}):(\d{2})/); return { heure: m ? +m[1] + ":" + m[2] : HEURE_T, min: m ? +m[1] * 60 + +m[2] : 510, notee: !!m, nuit: n.includes(NUIT_TXT) }; };
 // ---------- phrase du jour sous la courbe : ce que dit la température de ce matin ----------
 function courbeDuJour() {
   const t = today(), all = rows("cycle_temperature").map((r) => ({ d: r.Date, t: num(r["Température"]) })).filter((r) => r.t !== null && r.t > 34 && r.t < 39).sort((a, b) => a.d.localeCompare(b.d));
@@ -112,6 +113,13 @@ function courbeDuJour() {
   const finR = debut ? rows("cycle_temperature").filter((r) => r["Cycle Status"] === "❌ Fin des Règles" && r.Date >= debut).map((r) => r.Date).sort()[0] : null;
   const jc = debut ? diffDays(t, debut) + 1 : null, cm = cycleMoyen().val;
   let titre, detail = "", typ = "info"; // titre = la phrase courte en gros, detail = l'explication
+  // ce qu'on sait de la nuit : heure de prise, mauvaise nuit cochée, heures d'appareil d'apnée
+  const inf = tInfos((rows("cycle_temperature").find((r) => r.Date === t && num(r["Température"]) !== null) || {}).Note);
+  const ppcH = typeof ppcNuits === "function" ? num((ppcNuits()[t] || {}).h) : null;
+  const heureOk = Math.abs(inf.min - 510) < 60, nuitOk = !inf.nuit && (ppcH === null || ppcH >= 6);
+  const causes = heureOk && nuitOk
+    ? `Ce n'est pas une erreur de mesure : prise à ${inf.heure} comme d'habitude, pas de mauvaise nuit notée${ppcH !== null ? ` et ${fmtH(ppcH)} de sommeil avec l'appareil` : ""}.`
+    : `Ça peut venir de ${[!heureOk ? `l'heure de prise (${inf.heure} au lieu de 8:30)` : "", inf.nuit ? "la mauvaise nuit notée" : "", ppcH !== null && ppcH < 6 ? `la nuit courte (${fmtH(ppcH)} avec l'appareil)` : ""].filter(Boolean).join(" et de ")}.`;
   if (auj.t >= 37.5) { titre = "🤒 Très haut : peut-être de la fièvre"; detail = "Si tu es malade, cette mesure peut fausser la courbe. Note-le dans « Notes particulières »."; typ = "warn"; }
   else if (o.statut === "confirmée") {
     const jh = diffDays(t, o.hausse) + 1;
@@ -126,7 +134,17 @@ function courbeDuJour() {
       if (jh >= 16) { titre = "🧪 Toujours en haut depuis " + jh + " jours : fais un test de grossesse !"; detail = "Une phase haute de 16 jours ou plus sans règles est souvent un bon signe 🤞."; typ = "ok"; }
       else { titre = "📈 Toujours en haut : encore une chance d'être enceinte 🤞"; detail = `Jour ${jh} de la phase haute, après l'ovulation.${jh >= 11 ? " Si elle reste haute après le " + fr2(addDays(o.hausse, 15)) + ", fais un test." : ""}`; typ = "ok"; }
     } else if (jh >= 10) { titre = "📉 En baisse : les règles vont sûrement arriver"; detail = "Dans 1 à 2 jours en général. Ce sera le jour 1 d'un nouveau cycle : note-le avec « 🩸 Début des Règles »."; typ = "warn"; }
-    else { titre = "↘️ Petite baisse, pas d'inquiétude"; detail = "Une seule baisse arrive souvent (mauvaise nuit, heure différente). Regarde demain matin."; }
+    else if ((dl !== null && dl <= -0.15) || auj.t <= o.base - 0.05) {
+      // vraie baisse sous la ligne, mais tôt (moins de 10 jours après l'ovulation)
+      const jo = diffDays(t, o.ovul);
+      titre = `📉 Grosse baisse sous ta ligne, ${jo} jours seulement après l'ovulation`;
+      detail = `${causes}<br>C'est tôt : d'habitude, la température reste haute 10 à 16 jours après l'ovulation. Deux explications possibles :<br>
+      • <b>Phase haute courte</b> : les règles peuvent arriver dans 1 à 2 jours. C'est plus fréquent avec le SOPK (la progestérone, l'hormone qui fait monter la température, est parfois un peu basse). Si ça se répète d'un cycle à l'autre, parles-en à ton médecin ou à l'équipe PMA.<br>
+      • <b>Baisse d'un seul jour</b> : vers 7 à 10 jours après l'ovulation, la température peut chuter un matin puis remonter dès le lendemain (on parle parfois de « creux d'implantation », mais ce n'est pas une preuve de grossesse).<br>
+      👉 <b>Regarde demain matin</b> : si elle remonte au-dessus de ta ligne (${ligne}), la phase haute continue 🤞. Si elle reste en bas, les règles arrivent sûrement.`;
+      typ = "warn";
+    }
+    else { titre = "↘️ Petite baisse, juste sous ta ligne"; detail = `${causes} Une petite baisse d'un jour arrive souvent. Regarde demain matin : si elle remonte au-dessus de ${ligne}, la phase haute continue.`; }
   } else if (o.statut === "probable") {
     if (auj.t > o.base) { titre = "📈 Ça monte : l'ovulation vient sûrement de passer"; detail = `Encore ${o.hauts >= 3 ? "1 matin" : "1 ou 2 matins"} en haut pour la confirmer.`; typ = "ok"; }
     else { titre = "↘️ Redescendue : la montée n'est pas encore sûre"; detail = "Continue chaque matin, à la même heure."; }
@@ -138,11 +156,10 @@ function courbeDuJour() {
     else if (jc && jc > cm + 7) { titre = "⏳ Toujours en bas : cycle plus long que d'habitude"; detail = "Avec un SOPK, l'ovulation peut arriver tard. Continue la courbe et les tests."; }
     else { titre = "🌱 En bas : avant l'ovulation"; detail = "La température reste dans tes valeurs habituelles."; }
   }
-  const inf = tInfos((rows("cycle_temperature").find((r) => r.Date === t && num(r["Température"]) !== null) || {}).Note);
   let plus = "";
   if (inf.nuit) plus += `<br>😴 <b>Mauvaise nuit notée</b> : cette mesure peut être un peu faussée. Ne t'inquiète pas d'une valeur bizarre, regarde surtout les jours suivants.`;
-  if (inf.min !== null && Math.abs(inf.min - 510) >= 60) plus += `<br>⏰ <b>Prise à ${inf.heure}</b> au lieu de 8:30 : ${inf.min > 510 ? "plus tard, la température est souvent un peu plus haute" : "plus tôt, la température est souvent un peu plus basse"}.`;
-  return box(typ, `<span style="font-size:1.15rem"><b>${titre}</b></span><br>🌡️ Ce matin : <b>${deg(auj.t)}</b>${inf.heure ? " à " + inf.heure : ""}${ev ? " (" + ev + ")" : ""}. ${detail}${plus}`);
+  if (!heureOk) plus += `<br>⏰ <b>Prise à ${inf.heure}</b> au lieu de 8:30 : ${inf.min > 510 ? "plus tard, la température est souvent un peu plus haute" : "plus tôt, la température est souvent un peu plus basse"}.`;
+  return box(typ, `<span style="font-size:1.15rem"><b>${titre}</b></span><br>🌡️ Ce matin : <b>${deg(auj.t)}</b> à ${inf.heure}${ev ? " (" + ev + ")" : ""}. ${detail}${plus}`);
 }
 // ---------- jour d'ovulation de chaque cycle + moyenne ----------
 // corrections à la main (config n°28 : { ov: { "début du cycle": "date d'ovulation" } })

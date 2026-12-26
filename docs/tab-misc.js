@@ -105,8 +105,12 @@ const HIST_SECTIONS = [
   ["questions_medecin", "Mes questions pour le médecin (réponses incluses)", { choix: { "Posée": ["Non", "Oui"] } }],
   ["examens_pma", "Mes examens PMA", { choix: { Statut: ["À prendre", "Rendez-vous pris", "Fait", "Résultat reçu"] } }],
 ];
+const tSansHeure = () => rows("cycle_temperature").filter((r) => num(r["Température"]) !== null && !/🕗 \d/.test(r.Note || ""));
 function renderHisto() {
-  return `<h2>📜 Historique Général Cloud</h2><p class="muted">Clique sur un titre pour déplier ou replier chaque historique.</p>` + HIST_SECTIONS.map(([t, titre, opt]) => {
+  const sh = tSansHeure().length;
+  return `<h2>📜 Historique Général Cloud</h2><p class="muted">Clique sur un titre pour déplier ou replier chaque historique.</p>`
+    + (sh ? box("info", `🕗 ${sh} jour(s) de température n'ont pas d'heure de prise. L'appli les compte déjà à ton heure habituelle (8:30). Tu peux aussi l'écrire dans leur note :<br>${btn(`🕗 Mettre 8:30 sur ces ${sh} jours`, "heure830")}`) : "")
+    + HIST_SECTIONS.map(([t, titre, opt]) => {
     const d = rows(t);
     if (!d.length && !["historique_prises", "cycle_temperature"].includes(t)) return "";
     return fold(`${esc(titre)} (${d.length})`, d.length ? editable(t, d, opt) : `<p class="muted">Aucune donnée enregistrée pour le moment.</p>`);
@@ -149,6 +153,18 @@ function renderBientot(titre) {
 }
 
 const ACT_MISC = {
+  // écrit l'heure habituelle (8:30) au début de la note de chaque jour de température qui n'a pas d'heure
+  async heure830(el) {
+    const L = tSansHeure(); if (!L.length) return;
+    let ok = 0;
+    for (let i = 0; i < L.length; i += 20) {
+      const res = await Promise.all(L.slice(i, i + 20).map((r) => upd("cycle_temperature", r.id, { Note: [HEURE_PREF + HEURE_T, r.Note].filter(Boolean).join(" · ") })));
+      ok += res.filter(Boolean).length;
+      el.textContent = `⏳ ${ok} / ${L.length}…`;
+    }
+    await loadTables(["cycle_temperature"]);
+    toast(`🕗 8:30 ajouté sur ${ok} jour(s)`); render();
+  },
   async savefiche() {
     const v = { diagnostics: val("fDiag"), allergies: val("fAllerg"), besoins: val("fBesoins"), contact: val("fContact") };
     if (await saveCfg(4, v)) { toast("🎉 Informations enregistrées !"); render(); }
