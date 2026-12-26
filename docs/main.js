@@ -103,11 +103,10 @@ function render() {
   let html = S.warn.map((w) => box("warn", "⚠️ " + esc(w))).join("");
   try { html += cur[2](); } catch (e) { console.error(e); html += box("err", "Erreur d'affichage : " + esc(e.message)); }
   $("main").innerHTML = html;
-  wrapCharts();
-  wrapSections();
+  try { wrapCharts(); wrapSections(); } catch (e) { console.error(e); }
   try { cur[3] && cur[3](); } catch (e) { console.error(e); }
   window.scrollTo(0, y);
-  renderSide();
+  try { renderSide(); } catch (e) { console.error(e); $("side").innerHTML = box("err", "Erreur d'affichage du menu : " + esc(e.message)); }
   majCycleBadge();
   if (keep && keep.size) restoreForm(keep);
 }
@@ -154,14 +153,23 @@ document.addEventListener("change", (e) => {
 
 function showLogin(msg) { $("login").hidden = false; document.body.style.overflow = "hidden"; if (msg) $("lgErr").textContent = msg; setTimeout(() => $("lgMail").focus(), 50); }
 function hideLogin() { $("login").hidden = true; document.body.style.overflow = ""; }
-async function boot() {
-  const h = location.hash.slice(1); if (NAV.some((n) => n[0] === h)) S.tab = h;
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) { showLogin(); return; }
-  hideLogin();
-  try { await loadAll(); } catch (e) { S.warn.push(String(e.message || e)); }
-  render();
+// si quelque chose casse au démarrage : on l'affiche (au lieu de rester bloqué sur « Chargement… ») avec un bouton pour réessayer
+function bootErreur(e) {
+  console.error(e);
+  $("main").innerHTML = box("err", `😕 Le site n'a pas pu s'ouvrir : ${esc(String((e && e.message) || e))}<br>Vérifie ta connexion internet, puis réessaie.`) + `<p><button class="b" onclick="location.reload()">🔄 Réessayer</button> <button class="b sec" onclick="S.tab='today';location.hash='today';render()">☀️ Ouvrir « Aujourd'hui »</button></p>`;
 }
+async function boot() {
+  try {
+    const h = location.hash.slice(1); if (NAV.some((n) => n[0] === h)) S.tab = h;
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { showLogin(); return; }
+    hideLogin();
+    try { await loadAll(); } catch (e) { S.warn.push(String(e.message || e)); }
+    render();
+  } catch (e) { bootErreur(e); }
+}
+// filet de sécurité : si la page reste sur « Chargement… » après 20 secondes, on le dit
+setTimeout(() => { if (/Chargement de tes données/.test($("main").textContent) && $("login").hidden) bootErreur(new Error("le chargement prend trop de temps")); }, 20000);
 async function doLogin() {
   $("lgErr").textContent = ""; $("lgBtn").disabled = true;
   const { error } = await sb.auth.signInWithPassword({ email: $("lgMail").value.trim(), password: $("lgPass").value });

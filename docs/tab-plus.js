@@ -146,7 +146,7 @@ const PB_QUESTIONS = [
 ];
 function pmaOuJenSuis() {
   const t = today(), ex = rows("examens_pma"), faits = ex.filter((r) => ["Fait", "Résultat reçu"].includes(r.Statut)), reste = ex.filter((r) => !["Fait", "Résultat reçu"].includes(r.Statut));
-  const premier = cfg(20).premier || {}, nextRdv = rows("rdv_medicaux").filter((r) => r.Date >= t && r.Statut !== "❌ Annulé" && r.Statut !== "✅ Effectué").sort((a, b) => a.Date.localeCompare(b.Date))[0];
+  const premier = cfg(20).premier || {}, nextRdv = rows("rdv_medicaux").filter((r) => r.Date >= t && rdvOuvert(r)).sort((a, b) => a.Date.localeCompare(b.Date))[0];
   let h = `<h4>📌 Où j'en suis dans mon parcours PMA</h4><div class="metrics">${metric("1er rendez-vous", "✅ fait" + (premier.date ? " le " + fr2(premier.date) : ""))}${metric("Examens faits", faits.length + (ex.length ? " / " + ex.length : ""))}${metric("2e rendez-vous", nextRdv ? fr(nextRdv.Date) + " <small>(dans " + diffDays(nextRdv.Date, t) + " j)</small>" : "à noter")}</div>`;
   if (!nextRdv) h += `<p class="muted">Ajoute la date du 2e rendez-vous dans l'onglet « Rendez-vous Médicaux » : elle apparaîtra ici.</p>`;
   if (reste.length) h += box("warn", "🧪 Pas encore faits ou sans résultat : <b>" + esc(reste.map((r) => r.Examen).join(" ; ")) + "</b>. Mets le statut à jour dans « Mes examens PMA » quand c'est fait.");

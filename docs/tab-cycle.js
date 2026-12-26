@@ -91,6 +91,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) majC
 const PRISE_T = "Non, je l'ai prise";
 const SANS_T = ["⏰ Réveil tardif", "😴 Mauvaise nuit (réveillée souvent)", "🤒 Malade / fièvre", "🙈 Oubli", "✏️ Autre raison"];
 const SANS_PREF = "🚫 Pas de température : ";
+// heure de prise et mauvaise nuit : écrites au début de la note (« 🕗 8:30 · 😴 Mauvaise nuit · … »)
+const HEURE_T = "8:30", HEURE_PREF = "🕗 ", NUIT_TXT = "😴 Mauvaise nuit";
+const tInfos = (note) => { const n = String(note || ""), m = n.match(/🕗 (\d{1,2}):(\d{2})/); return { heure: m ? +m[1] + ":" + m[2] : null, min: m ? +m[1] * 60 + +m[2] : null, nuit: n.includes(NUIT_TXT) }; };
 // ---------- phrase du jour sous la courbe : ce que dit la température de ce matin ----------
 function courbeDuJour() {
   const t = today(), all = rows("cycle_temperature").map((r) => ({ d: r.Date, t: num(r["Température"]) })).filter((r) => r.t !== null && r.t > 34 && r.t < 39).sort((a, b) => a.d.localeCompare(b.d));
@@ -135,7 +138,11 @@ function courbeDuJour() {
     else if (jc && jc > cm + 7) { titre = "⏳ Toujours en bas : cycle plus long que d'habitude"; detail = "Avec un SOPK, l'ovulation peut arriver tard. Continue la courbe et les tests."; }
     else { titre = "🌱 En bas : avant l'ovulation"; detail = "La température reste dans tes valeurs habituelles."; }
   }
-  return box(typ, `<span style="font-size:1.15rem"><b>${titre}</b></span><br>🌡️ Ce matin : <b>${deg(auj.t)}</b>${ev ? " (" + ev + ")" : ""}. ${detail}`);
+  const inf = tInfos((rows("cycle_temperature").find((r) => r.Date === t && num(r["Température"]) !== null) || {}).Note);
+  let plus = "";
+  if (inf.nuit) plus += `<br>😴 <b>Mauvaise nuit notée</b> : cette mesure peut être un peu faussée. Ne t'inquiète pas d'une valeur bizarre, regarde surtout les jours suivants.`;
+  if (inf.min !== null && Math.abs(inf.min - 510) >= 60) plus += `<br>⏰ <b>Prise à ${inf.heure}</b> au lieu de 8:30 : ${inf.min > 510 ? "plus tard, la température est souvent un peu plus haute" : "plus tôt, la température est souvent un peu plus basse"}.`;
+  return box(typ, `<span style="font-size:1.15rem"><b>${titre}</b></span><br>🌡️ Ce matin : <b>${deg(auj.t)}</b>${inf.heure ? " à " + inf.heure : ""}${ev ? " (" + ev + ")" : ""}. ${detail}${plus}`);
 }
 // ---------- jour d'ovulation de chaque cycle + moyenne ----------
 // corrections à la main (config n°28 : { ov: { "début du cycle": "date d'ovulation" } })
@@ -212,6 +219,7 @@ function renderCycleEssai() {
   ${field("cDate", "🗓️ Date de l'événement", "date", today())}
   <div class="row">${sel("cStatus", "Statut du jour", ["Aucun Status", "🩸 Début des Règles", "❌ Fin des Règles", "💧 Spotting (Pertes)", "🥚 Test d'Ovulation Positif"])}
   ${field("cTemp", "Température basale (°C)", "number", "36.5", 'step="0.05" min="35" max="41"')}</div>
+  <div class="row">${field("cHeure", "🕗 Heure de prise", "text", HEURE_T, 'placeholder="8:30" inputmode="numeric" autocomplete="off"')}<div class="fg"><label class="f">&nbsp;</label>${chk("cNuit", "😴 Mauvaise nuit (réveillée, peu dormi…)")}</div></div>
   ${sel("cSansT", "🚫 Pas de température ce jour-là ?", [PRISE_T, ...SANS_T])}
   ${chk("cRap", "💞 Rapport sexuel ce jour-là")}
   ${field("cNote", "Notes particulières")}
@@ -305,7 +313,7 @@ function renderCycleEssai() {
 
 // courbe : UN seul cycle à la fois (le cycle en cours par défaut), flèches pour voir les autres
 function dessineCourbe() {
-  const cyc = rows("cycle_temperature").map((r) => ({ d: r.Date, t: num(r["Température"]) })).filter((r) => r.t !== null && r.t > 34 && r.t < 39).sort((a, b) => a.d.localeCompare(b.d));
+  const cyc = rows("cycle_temperature").map((r) => ({ d: r.Date, t: num(r["Température"]), i: tInfos(r.Note) })).filter((r) => r.t !== null && r.t > 34 && r.t < 39).sort((a, b) => a.d.localeCompare(b.d));
   if (!$("chCycle") || !cyc.length) return;
   const rg = regles(), nOf = (d) => rg.filter((x) => x <= d).length;
   const nums = [...new Set(cyc.map((r) => nOf(r.d)))].sort((a, b) => a - b);
@@ -313,14 +321,16 @@ function dessineCourbe() {
   const n = S.cycVue, k = nums.indexOf(n), pts = cyc.filter((r) => nOf(r.d) === n);
   const debut = n ? rg[n - 1] : pts[0].d, fin = rg[n] || null;
   const oc = n ? ovulationsCycles().find((c) => c.debut === debut) : null, o = oc ? oc.o : { statut: null };
-  const ds = [{ label: "Température", data: pts.map((r) => ({ x: dayNum(r.d), y: r.t })), borderColor: "#7b5cc4", backgroundColor: "#7b5cc4", tension: 0, pointRadius: 4, borderWidth: 2.5 }];
+  // mauvaise nuit = point orange plus gros ; l'heure et la mauvaise nuit s'affichent au toucher du point
+  const ds = [{ label: "Température", data: pts.map((r) => ({ x: dayNum(r.d), y: r.t })), borderColor: "#7b5cc4", backgroundColor: "#7b5cc4", pointBackgroundColor: pts.map((r) => (r.i.nuit ? "#ff7f0e" : "#7b5cc4")), pointRadius: pts.map((r) => (r.i.nuit ? 7 : 4)), tension: 0, borderWidth: 2.5 }];
   const vl = n ? [{ x: dayNum(debut), label: "🩸" }] : [];
   if (o.statut) {
     vl.push({ x: dayNum(o.ovul), label: "🥚" });
     if (o.base) ds.push({ label: "Ligne de base", data: [{ x: dayNum(debut), y: o.base }, { x: dayNum(pts[pts.length - 1].d), y: o.base }], borderColor: "#e377c2", backgroundColor: "#e377c2", borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 });
   }
   const ts = pts.map((r) => r.t), ymin = Math.floor((Math.min(...ts, o.base || 99) - 0.2) * 5) / 5, ymax = Math.ceil((Math.max(...ts, o.base || 0) + 0.2) * 5) / 5;
-  lineChart("chCycle", ds, { ymin, ymax, ytitle: "°C Basale", vlines: vl });
+  const tip = (it) => { if (it.datasetIndex) return it.dataset.label; const r = pts[it.dataIndex]; return [`${String(r.t.toFixed(2)).replace(".", ",")} °C${r.i.heure ? " à " + r.i.heure : ""}`, ...(r.i.nuit ? ["😴 Mauvaise nuit"] : [])]; };
+  lineChart("chCycle", ds, { ymin, ymax, ytitle: "°C Basale", vlines: vl, tipLabel: tip });
   charts.chCycle.options.plugins.legend.display = false; charts.chCycle.update();
   const titre = n ? `Cycle ${n}` : "Avant le 1er cycle noté", per = n ? ` (${fr2(debut)}${fin ? " → " + fr2(addDays(fin, -1)) : ", en cours"})` : "";
   const ov = o.statut ? ` · 🥚 J${diffDays(o.ovul, debut) + 1}` : "";
@@ -361,6 +371,11 @@ function afterCycle() {
 }
 
 // ---------- Rendez-vous ----------
+// statuts : À venir (ouvert) ; effectué, décalé, oublié, annulé (fermés)
+const RDV_STATUTS = ["À venir", "✅ Effectué", "🔁 Décalé", "😕 Oublié / manqué", "❌ Annulé"];
+const RDV_QUOI = ["✅ Il a eu lieu", "🔁 Décalé (changé de date)", "😕 Pas fait : oublié ou manqué", "❌ Annulé"];
+const RDV_STATUT_DE = { [RDV_QUOI[0]]: "✅ Effectué", [RDV_QUOI[1]]: "🔁 Décalé", [RDV_QUOI[2]]: "😕 Oublié / manqué", [RDV_QUOI[3]]: "❌ Annulé" };
+const rdvOuvert = (r) => !RDV_STATUTS.slice(1).includes(r.Statut);
 function renderRdv() {
   const rp = rows("rdv_a_prendre"), rdv = rows("rdv_medicaux").map((r) => ({ ...r, Statut: r.Statut || "À venir" })).sort((a, b) => a.Date.localeCompare(b.Date));
   const lbl = (r) => `${r.Date} - ${r["Médecin / Spécialité"] || ""} (n°${r.id})`;
@@ -375,10 +390,14 @@ function renderRdv() {
   ${btn("📌 Ajouter ce rendez-vous", "addrdv")}`;
   if (rdv.length) {
     h += fold(`📋 Mes rendez-vous (${rdv.length})`, table(["Date", "Heure", "Médecin / Spécialité", "Lieu", "Notes", "Statut", "Compte-rendu"], rdv), true);
-    const av = rdv.filter((r) => r.Statut !== "✅ Effectué");
-    h += `<h4>✅ Mon rendez-vous a eu lieu ?</h4>`;
-    if (!av.length) h += `<p class="muted">Tous tes rendez-vous sont marqués comme effectués.</p>`;
-    else h += `${sel("vSel", "Quel rendez-vous ?", av.map(lbl))}${chk("vOk", "✅ Le rendez-vous a eu lieu")}${area("vCr", "📝 Comment ça s'est passé ? (ce que le médecin a dit, examens, ordonnance, prochain RDV...)")}${btn("💾 Enregistrer le compte-rendu", "rdvdone")}`;
+    const av = rdv.filter(rdvOuvert);
+    h += `<h4>📌 Que s'est-il passé pour mon rendez-vous ?</h4>`;
+    if (!av.length) h += `<p class="muted">Aucun rendez-vous en attente : tous ont un statut (effectué, décalé, oublié ou annulé).</p>`;
+    else h += `${sel("vSel", "Quel rendez-vous ?", av.map(lbl))}${sel("vQuoi", "Que s'est-il passé ?", RDV_QUOI, RDV_QUOI[0])}
+    <div id="vNewWrap" hidden>${box("info", "📅 Tu as déjà une nouvelle date ? Écris-la : le nouveau rendez-vous sera ajouté tout seul. Sinon, laisse vide et coche la case pour le mettre dans « RDV à reprendre ».")}
+    <div class="row">${field("vNewDate", "📅 Décalé à quand ? (nouvelle date)", "date", "")}${field("vNewTime", "Nouvelle heure", "text", "", 'placeholder="14:30"')}</div>
+    ${chk("vReprendre", "📞 Pas encore de nouvelle date : l'ajouter à « RDV à reprendre »")}</div>
+    ${area("vCr", "📝 Compte-rendu ou raison (ce que le médecin a dit, pourquoi c'est décalé ou annulé…)")}${btn("💾 Enregistrer", "rdvdone")}`;
     h += `<p class="muted">Pour corriger ou supprimer un rendez-vous, utilise l'onglet « Historique &amp; Corrections ».</p>`;
   }
   h += `<details><summary>🧳 Préparer mon rendez-vous (questions, documents, besoins)</summary><p><b>🎒 À emporter :</b></p>
@@ -398,7 +417,10 @@ const ACT_CYCLE = {
   cycnext() { const a = S.cycNums || [], k = a.indexOf(S.cycVue); if (k >= 0 && k < a.length - 1) { S.cycVue = a[k + 1]; dessineCourbe(); } },
   async savecycle() {
     const st = val("cSansT"), sans = st && st !== PRISE_T, note = val("cNote");
-    const ok = await ins("cycle_temperature", { Date: val("cDate"), "Cycle Status": val("cStatus"), "Température": sans ? null : parseFloat(val("cTemp")), "Rapport Sexuel": ck("cRap") ? "Oui" : "Non", Note: sans ? SANS_PREF + st + (note ? " · " + note : "") : note, "Mode Parcours": "Essai Bébé" });
+    const hm = val("cHeure").trim().replace(/[hH]/, ":").replace(/:$/, ":00");
+    if (!sans && hm && !/^\d{1,2}:\d{2}$/.test(hm)) return toast("Heure de prise : écris-la ainsi 8:30");
+    const infos = sans ? [] : [hm ? HEURE_PREF + hm : "", ck("cNuit") ? NUIT_TXT : ""];
+    const ok = await ins("cycle_temperature", { Date: val("cDate"), "Cycle Status": val("cStatus"), "Température": sans ? null : parseFloat(val("cTemp")), "Rapport Sexuel": ck("cRap") ? "Oui" : "Non", Note: sans ? SANS_PREF + st + (note ? " · " + note : "") : [...infos, note].filter(Boolean).join(" · "), "Mode Parcours": "Essai Bébé" });
     if (ok) { toast("🎉 Sauvegardé !"); render(); }
   },
   impvoir() {
@@ -440,9 +462,23 @@ const ACT_CYCLE = {
     if (await ins("rdv_medicaux", { Date: val("rDate"), Heure: val("rTime"), "Médecin / Spécialité": val("rDoc"), Lieu: val("rPlace"), Notes: "" })) { toast("🎉 Rendez-vous ajouté !"); render(); }
   },
   async rdvdone() {
-    if (!ck("vOk")) return toast("Coche d'abord « Le rendez-vous a eu lieu ».");
-    const m = val("vSel").match(/n°(\d+)/); if (!m) return;
-    if (await upd("rdv_medicaux", +m[1], { Statut: "✅ Effectué", "Compte-rendu": val("vCr") })) { await loadTables(["rdv_medicaux"]); toast("Rendez-vous marqué comme effectué !"); render(); }
+    const m = val("vSel").match(/n°(\d+)\)$/); if (!m) return;
+    const r = rows("rdv_medicaux").find((x) => x.id === +m[1]); if (!r) return;
+    const quoi = val("vQuoi"), statut = RDV_STATUT_DE[quoi] || "✅ Effectué", cr = val("vCr").trim();
+    if (statut === "✅ Effectué") {
+      if (await upd("rdv_medicaux", r.id, { Statut: statut, "Compte-rendu": cr })) { await loadTables(["rdv_medicaux"]); toast("✅ Rendez-vous marqué comme effectué !"); render(); }
+      return;
+    }
+    const nd = val("vNewDate"), nh = val("vNewTime").trim();
+    if (nd && nd <= r.Date && statut === "🔁 Décalé") return toast("La nouvelle date doit être après le " + fr(r.Date) + ".");
+    if (statut === "🔁 Décalé" && !nd && !ck("vReprendre")) return toast("Écris la nouvelle date, ou coche « l'ajouter à RDV à reprendre ».");
+    const suite = nd ? ` → nouveau RDV le ${fr(nd)}${nh ? " à " + nh : ""}` : ck("vReprendre") ? " → à reprendre" : "";
+    const notes = [r.Notes, `${quoi.replace(/^\S+\s/, "")} le ${fr(today())}${suite}`].filter(Boolean).join(" · ");
+    if (!(await upd("rdv_medicaux", r.id, { Statut: statut, Notes: notes, "Compte-rendu": cr || r["Compte-rendu"] || "" }))) return;
+    if (nd) await ins("rdv_medicaux", { Date: nd, Heure: nh || r.Heure || "", "Médecin / Spécialité": r["Médecin / Spécialité"] || "", Lieu: r.Lieu || "", Notes: `${statut === "🔁 Décalé" ? "Décalé" : "Repris"} (prévu avant le ${fr(r.Date)})`, Statut: "À venir" });
+    else if (ck("vReprendre")) await ins("rdv_a_prendre", { "Spécialité": r["Médecin / Spécialité"] || "Rendez-vous", "Pour quoi": `${quoi.replace(/^\S+\s/, "")} le ${fr(r.Date)}${cr ? " : " + cr : ""}`, "Téléphone": "", Statut: "À appeler", "Date appel": "", Note: "" });
+    await loadTables(["rdv_medicaux", "rdv_a_prendre"]);
+    toast(nd ? `${statut} : nouveau rendez-vous le ${fr(nd)} ajouté` : `${statut} : noté`); render();
   },
   async addq(el) {
     const p = el.dataset.p; if (!val(p + "q").trim()) return toast("Écris d'abord ta question.");
@@ -495,6 +531,7 @@ function showPhoto(setSel) {
   if (an.profil && $("chProf")) { const d = an.profil.map((y, x) => ({ x, y })); drawChart("chProf", { type: "line", data: { datasets: [{ data: d, borderColor: "#9467bd", pointRadius: 0, fill: true, backgroundColor: "rgba(148,103,189,.2)" }] }, options: { parsing: false, responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { type: "linear" } } } }); }
 }
 const CHG_CYCLE = {
+  vQuoi(el) { if ($("vNewWrap")) $("vNewWrap").hidden = el.value === RDV_QUOI[0]; },
   tFile(el) { processPhoto(el.files[0]); }, tCam(el) { processPhoto(el.files[0]); },
   tPos(el) { S.tPos = el.value; processPhoto(); },
   tPh(el) { const m = el.value.match(/n°(\d+)/), r = rows("tests_ovulation").find((x) => m && x.id === +m[1]); if (r) $("tPhImg").src = "data:image/jpeg;base64," + r.Photo; },

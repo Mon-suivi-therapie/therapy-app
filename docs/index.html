@@ -42,6 +42,7 @@
 <aside id="side" aria-label="Médicaments"></aside>
 <main id="main"><p class="muted">Chargement de tes données…</p></main>
 <div id="toast"></div>
+<script>/* si un fichier du site a une erreur au chargement, on l'affiche au lieu de rester bloqué */ addEventListener("error", (e) => { const m = document.getElementById("main"); if (m && /Chargement de tes données/.test(m.textContent)) m.innerHTML = '<div class="box err">😕 Le site n\'a pas pu s\'ouvrir (' + String(e.message || "erreur").replace(/</g, "&lt;") + (e.filename ? " · " + e.filename.split("/").pop() + " ligne " + e.lineno : "") + ').<br>Ferme l\'appli et rouvre-la. Si ça continue, envoie une capture de ce message.</div><p><button class="b" onclick="location.reload()">🔄 Réessayer</button></p>'; });</script>
 <script src="core.js"></script>
 <script src="tab-dash.js"></script>
 <script src="tab-cycle.js"></script>

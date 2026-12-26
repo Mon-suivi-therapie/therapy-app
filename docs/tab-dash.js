@@ -116,7 +116,7 @@ function renderDash() {
   if (!rows("suivi_glycemie").some((r) => r.Date === date)) tasks.push("🩸 Pas de glycémie notée (seulement si ton médecin te l'a demandé)");
   if (!rows("suivi_douleur_fatigue").some((r) => r.Date === date)) tasks.push("🧘 Douleur, fatigue et sommeil pas encore notés (onglet Douleur & Énergie)");
   const t0 = today(), t1 = addDays(t0, 1);
-  rows("rdv_medicaux").forEach((r) => { if (r.Statut !== "✅ Effectué" && (r.Date === t0 || r.Date === t1)) tasks.push(`📅 Rendez-vous ${r.Date === t0 ? "aujourd'hui" : "demain"} : ${r["Médecin / Spécialité"] || ""} ${r.Heure || ""}`); });
+  rows("rdv_medicaux").forEach((r) => { if (rdvOuvert(r) && (r.Date === t0 || r.Date === t1)) tasks.push(`📅 Rendez-vous ${r.Date === t0 ? "aujourd'hui" : "demain"} : ${r["Médecin / Spécialité"] || ""} ${r.Heure || ""}`); });
   const nbApp = rows("rdv_a_prendre").filter((r) => r.Statut === "À appeler").length;
   if (nbApp) tasks.push(`📞 ${nbApp} rendez-vous à prendre (onglet Rendez-vous Médicaux)`);
   liste += tasks.map((t) => `<div>${esc(t)}</div>`).join("");

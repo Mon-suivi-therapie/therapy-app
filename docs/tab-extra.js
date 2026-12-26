@@ -20,7 +20,7 @@ function pmaEvents() {
   const ev = [];
   rows("suivi_pma").forEach((r) => ev.push({ key: "p" + r.id, date: r.Date, icon: "💉", titre: (r["Étape Protocole"] || "Étape") + (r["Médicament / Injection"] ? " : " + r["Médicament / Injection"] : ""), note: r["Notes & Symptômes"] || "", cochable: true }));
   rows("examens_pma").forEach((r) => ev.push({ key: "e" + r.id, date: r.Date, icon: "🧪", titre: r.Examen, note: r.Statut || "", fait: ["Fait", "Résultat reçu"].includes(r.Statut) }));
-  rows("rdv_medicaux").filter((r) => r.Statut !== "❌ Annulé").forEach((r) => ev.push({ key: "r" + r.id, date: r.Date, icon: "📅", titre: "Rendez-vous : " + (r["Médecin / Spécialité"] || ""), note: "", fait: r.Statut === "✅ Effectué" }));
+  rows("rdv_medicaux").filter((r) => !["❌ Annulé", "🔁 Décalé"].includes(r.Statut)).forEach((r) => ev.push({ key: "r" + r.id, date: r.Date, icon: "📅", titre: "Rendez-vous : " + (r["Médecin / Spécialité"] || ""), note: "", fait: r.Statut === "✅ Effectué" }));
   return ev.filter((e) => e.date).sort((a, b) => a.date.localeCompare(b.date) || a.titre.localeCompare(b.titre));
 }
 function pmaCalendrier() {

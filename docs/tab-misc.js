@@ -62,7 +62,7 @@ function lignesFiche(vals) {
   const apn = ppcFicheLignes(); if (apn.length) fiche.push(["😴 Appareil pour l'apnée du sommeil", apn]);
   const ep = epFicheLignes(); if (ep.length) fiche.push(["🩹 Crises et épisodes (30 derniers jours)", ep]);
 
-  const lr = rows("rdv_medicaux").filter((r) => r.Date >= t && r.Statut !== "✅ Effectué").sort((a, c) => a.Date.localeCompare(c.Date)).slice(0, 5).map((r) => `${fr2(r.Date)} : ${r["Médecin / Spécialité"] || ""}`);
+  const lr = rows("rdv_medicaux").filter((r) => r.Date >= t && rdvOuvert(r)).sort((a, c) => a.Date.localeCompare(c.Date)).slice(0, 5).map((r) => `${fr2(r.Date)} : ${r["Médecin / Spécialité"] || ""}`);
   const ap = rows("rdv_a_prendre").filter((r) => r.Statut !== "Fait").map((r) => r["Spécialité"]);
   if (ap.length) lr.push("À prendre : " + ap.slice(0, 6).join(", "));
   fiche.push(["📅 Rendez-vous", lr.length ? lr : ["Aucun rendez-vous à venir"]]);
@@ -96,7 +96,7 @@ const HIST_SECTIONS = [
   ["cycle_temperature", "Mon historique des températures", {}],
   ["suivi_glycemie", "Mon historique de glycémie", {}],
   ["suivi_poids", "Mon historique de poids", {}],
-  ["rdv_medicaux", "Mes rendez-vous (compte-rendu inclus)", { choix: { Statut: ["À venir", "✅ Effectué", "❌ Annulé"] } }],
+  ["rdv_medicaux", "Mes rendez-vous (compte-rendu inclus)", { choix: { Statut: RDV_STATUTS } }],
   ["tests_ovulation", "Mes tests d'ovulation", { hide: ["Photo"] }],
   ["suivi_douleur_fatigue", "Mes douleur / fatigue / sommeil", {}],
   ["suivi_neuro", "Mes check-ins TDAH · TSA · SPT", {}],

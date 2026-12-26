@@ -59,7 +59,7 @@ function renderToday() {
 
   h += veilleBlock(t);
   h += conseilsDuJour(t, wd);
-  const rdv = rows("rdv_medicaux").filter((r) => r.Date >= t && !["✅ Effectué", "❌ Annulé"].includes(r.Statut)).sort((a, b) => (a.Date + (a.Heure || "")).localeCompare(b.Date + (b.Heure || ""))).slice(0, 3);
+  const rdv = rows("rdv_medicaux").filter((r) => r.Date >= t && rdvOuvert(r)).sort((a, b) => (a.Date + (a.Heure || "")).localeCompare(b.Date + (b.Heure || ""))).slice(0, 3);
   const nbq = qrEnAttente().length;
   if (rdv.length) {
     h += `<h3>📅 Prochains rendez-vous</h3>` + rdv.map((r) => {
