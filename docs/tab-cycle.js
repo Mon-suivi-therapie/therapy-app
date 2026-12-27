@@ -127,7 +127,17 @@ function courbeDuJour() {
     const der = avant.slice(-3).concat([auj]), pic5 = Math.max(...avant.slice(-5).map((r) => r.t));
     const baisse = der.length === 4 && der.every((r, i) => !i || r.t <= der[i - 1].t) && auj.t <= pic5 - 0.2 && diffDays(t, der[0].d) <= 6;
     const ligne = String(o.base.toFixed(2)).replace(".", ",") + " °C";
-    if (auj.t > o.base && baisse && jh < 16) {
+    const remonte = auj.t > o.base && prev && dl >= 0.1 && (prev.t <= o.base + 0.02 || dl >= 0.2) && diffDays(t, prev.d) <= 3;
+    if (remonte && jh < 16) {
+      // elle était tombée (sous ou sur la ligne) et elle est remontée ce matin
+      const jo = diffDays(t, o.ovul), etaitBas = prev.t <= o.base + 0.02, hier = diffDays(t, prev.d) === 1;
+      titre = etaitBas ? `📈 Elle est remontée : la baisse ${hier ? "d'hier" : "du " + fr2(prev.d)} n'était qu'un creux 🤞` : "📈 Elle remonte bien ce matin 🤞";
+      detail = `${etaitBas ? `${hier ? "Hier" : "Le " + fr2(prev.d)} elle était tombée à ${deg(prev.t)}, ${prev.t < o.base ? "juste sous" : "au niveau de"} ta ligne (${ligne}). Ce matin elle repasse nettement au-dessus` : `Elle reprend ${deg(dl).replace(" °C", "")} °C d'un coup et reste au-dessus de ta ligne (${ligne})`}.<br>
+      👉 <b>Ce que ça veut dire</b> : la phase haute <b>continue</b>. La progestérone (l'hormone qui fait monter la température après l'ovulation) est toujours là, donc les règles ne sont <b>pas</b> en train d'arriver.<br>
+      • Une chute d'un seul matin puis une remontée, c'est fréquent, surtout ${jo >= 6 && jo <= 11 ? `vers 7 à 10 jours après l'ovulation (tu es à ${jo} jours)` : "en phase haute"}. On parle parfois de « creux d'implantation ». C'est un signe plutôt encourageant, mais ce n'est <b>pas une preuve</b> de grossesse : ça arrive aussi sans grossesse.<br>
+      • Ce qui compte maintenant : qu'elle <b>reste au-dessus de ta ligne</b> les prochains matins. Si elle est encore haute après le ${fr2(addDays(o.hausse, 15))}, fais un test de grossesse.`;
+      typ = "ok";
+    } else if (auj.t > o.base && baisse && jh < 16) {
       if (jh >= 10) { titre = "📉 En train de redescendre : les règles arrivent peut-être bientôt"; detail = `Elle baisse depuis quelques jours, mais elle est encore au-dessus de ta ligne de base (${ligne}) : ce n'est pas fini, il reste une chance 🤞. Si elle passe sous la ligne, les règles arrivent en général dans 1 à 2 jours. Si elle reste haute après le ${fr2(addDays(o.hausse, 15))}, fais un test.`; typ = "warn"; }
       else { titre = "↘️ Ça redescend un peu, mais ça reste au-dessus de ta ligne"; detail = `Jour ${jh} de la phase haute. Des variations arrivent souvent ; tant qu'elle reste au-dessus de ${ligne}, la phase haute continue.`; }
     } else if (auj.t > o.base) {
