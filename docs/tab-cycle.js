@@ -395,18 +395,24 @@ function afterCycle() {
     const cur = cmp[cmp.length - 1], autres = cmp.slice(0, -1).reverse();
     if (!autres.includes(S.cmpAutre)) S.cmpAutre = autres[0];
     S.cmpData = { groups, rg, cur, label };
-    $("chCmpWrap").innerHTML = `<details><summary>🔍 Comparer mon cycle en cours avec un autre (jour 1 = début des règles)</summary>
+    $("chCmpWrap").innerHTML = `<details><summary>🔍 Comparer mon cycle en cours avec un autre</summary>
       <label>Comparer avec : <select id="cmpSel">${autres.map((n) => `<option value="${n}"${n === S.cmpAutre ? " selected" : ""}>${label(n)}</option>`).join("")}</select></label>
-      <div class="chart"><canvas id="chCmp"></canvas></div></details>`;
+      <p class="muted" id="cmpInfo"></p><div class="chart"><canvas id="chCmp"></canvas></div></details>`;
     dessineCmp();
   }
 }
 function dessineCmp() {
   const c = S.cmpData; if (!c || !$("chCmp")) return;
-  const serie = (n, coul, w, rad) => ({ label: (n === c.cur ? "En cours · " : "") + c.label(n), data: c.groups[n].map((r) => ({ x: diffDays(r.d, c.rg[n - 1]) + 1, y: r.t })), borderColor: coul, backgroundColor: coul, borderWidth: w, tension: 0, pointRadius: rad });
+  // les 2 courbes sont calées sur le jour d'ovulation (0 = ovulation) quand on le connaît pour les deux cycles
+  const ovs = {}; ovulationsCycles().forEach((x) => { if (x.jOv) ovs[x.n] = x.jOv; });
+  const surOv = !!(ovs[c.cur] && ovs[S.cmpAutre]);
+  const serie = (n, coul, w, rad) => ({ label: (n === c.cur ? "En cours · " : "") + c.label(n) + (surOv ? ` · 🥚 J${ovs[n]}` : ""), data: c.groups[n].map((r) => ({ x: diffDays(r.d, c.rg[n - 1]) + 1 - (surOv ? ovs[n] : 0), y: r.t })), borderColor: coul, backgroundColor: coul, borderWidth: w, tension: 0, pointRadius: rad });
   const ds = [serie(c.cur, "#7e57c2", 3, 4), serie(S.cmpAutre, "#ff9f43", 2, 3)];
   const ys = ds.flatMap((d) => d.data.map((p) => p.y));
-  lineChart("chCmp", ds, { ymin: Math.floor((Math.min(...ys) - 0.1) * 10) / 10, ymax: Math.ceil((Math.max(...ys) + 0.1) * 10) / 10, ytitle: "°C Basale", xnum: true });
+  lineChart("chCmp", ds, { ymin: Math.floor((Math.min(...ys) - 0.1) * 10) / 10, ymax: Math.ceil((Math.max(...ys) + 0.1) * 10) / 10, ytitle: "°C Basale", xnum: true, vlines: surOv ? [{ x: 0, label: "🥚" }] : [] });
+  const sx = charts.chCmp && charts.chCmp.options.scales.x;
+  if (sx) { sx.title = { display: true, text: surOv ? "Jours avant (−) / après (+) l'ovulation" : "Jour du cycle" }; charts.chCmp.update(); }
+  if ($("cmpInfo")) $("cmpInfo").innerHTML = surOv ? "🥚 Les deux ovulations sont alignées sur la ligne du milieu (0) : à gauche avant l'ovulation, à droite après." : "⚠️ Ovulation pas connue pour l'un des deux cycles : les courbes sont alignées sur le jour 1 des règles.";
 }
 
 // ---------- Rendez-vous ----------
