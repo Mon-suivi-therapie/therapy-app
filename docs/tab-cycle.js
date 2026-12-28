@@ -389,12 +389,24 @@ function afterCycle() {
   const groups = {};
   cyc.forEach((r) => { const n = nOf(r.d); (groups[n] = groups[n] || []).push(r); });
   dessineCourbe();
-  const cmp = Object.entries(groups).filter(([n]) => +n >= 1);
+  const cmp = Object.entries(groups).filter(([n]) => +n >= 1).map(([n]) => +n);
   if (cmp.length >= 2) {
-    $("chCmpWrap").innerHTML = `<details><summary>🔍 Comparer mes cycles (superposés : jour 1 = début des règles)</summary><div class="chart"><canvas id="chCmp"></canvas></div></details>`;
-    const ds2 = cmp.map(([n, a], i) => ({ label: label(+n), data: a.map((r) => ({ x: diffDays(r.d, rg[n - 1]) + 1, y: r.t })), borderColor: PALETTE[i % 8], backgroundColor: PALETTE[i % 8], tension: 0, pointRadius: 3 }));
-    lineChart("chCmp", ds2, { ymin: 35, ymax: 37.5, ytitle: "°C Basale", xnum: true });
+    // cycle en cours + UN autre cycle choisi (par défaut le précédent)
+    const cur = cmp[cmp.length - 1], autres = cmp.slice(0, -1).reverse();
+    if (!autres.includes(S.cmpAutre)) S.cmpAutre = autres[0];
+    S.cmpData = { groups, rg, cur, label };
+    $("chCmpWrap").innerHTML = `<details><summary>🔍 Comparer mon cycle en cours avec un autre (jour 1 = début des règles)</summary>
+      <label>Comparer avec : <select id="cmpSel">${autres.map((n) => `<option value="${n}"${n === S.cmpAutre ? " selected" : ""}>${label(n)}</option>`).join("")}</select></label>
+      <div class="chart"><canvas id="chCmp"></canvas></div></details>`;
+    dessineCmp();
   }
+}
+function dessineCmp() {
+  const c = S.cmpData; if (!c || !$("chCmp")) return;
+  const serie = (n, coul, w, rad) => ({ label: (n === c.cur ? "En cours · " : "") + c.label(n), data: c.groups[n].map((r) => ({ x: diffDays(r.d, c.rg[n - 1]) + 1, y: r.t })), borderColor: coul, backgroundColor: coul, borderWidth: w, tension: 0, pointRadius: rad });
+  const ds = [serie(c.cur, "#7e57c2", 3, 4), serie(S.cmpAutre, "#ff9f43", 2, 3)];
+  const ys = ds.flatMap((d) => d.data.map((p) => p.y));
+  lineChart("chCmp", ds, { ymin: Math.floor((Math.min(...ys) - 0.1) * 10) / 10, ymax: Math.ceil((Math.max(...ys) + 0.1) * 10) / 10, ytitle: "°C Basale", xnum: true });
 }
 
 // ---------- Rendez-vous ----------
@@ -559,6 +571,7 @@ function showPhoto(setSel) {
 }
 const CHG_CYCLE = {
   vQuoi(el) { if ($("vNewWrap")) $("vNewWrap").hidden = el.value === RDV_QUOI[0]; },
+  cmpSel(el) { S.cmpAutre = +el.value; dessineCmp(); },
   tFile(el) { processPhoto(el.files[0]); }, tCam(el) { processPhoto(el.files[0]); },
   tPos(el) { S.tPos = el.value; processPhoto(); },
   tPh(el) { const m = el.value.match(/n°(\d+)/), r = rows("tests_ovulation").find((x) => m && x.id === +m[1]); if (r) $("tPhImg").src = "data:image/jpeg;base64," + r.Photo; },
