@@ -126,7 +126,7 @@ $("sideBtn").addEventListener("click", () => setSide(!document.body.classList.co
 document.addEventListener("click", async (e) => {
   const n = e.target.closest("[data-nav]");
   if (n && n.dataset.nav === "plus") { S.plusOpen = !S.plusOpen; render(); return; }
-  if (n) { DIRTY.clear(); if (!PLUS.includes(n.dataset.nav)) S.plusOpen = false; S.tab = n.dataset.nav; location.hash = S.tab; render(); window.scrollTo(0, 0); return; }
+  if (n) { DIRTY.clear(); if (!PLUS.includes(n.dataset.nav)) S.plusOpen = false; if (n.dataset.nav !== "journal" && typeof jnVerrou === "function") jnVerrou(); S.tab = n.dataset.nav; location.hash = S.tab; render(); window.scrollTo(0, 0); return; }
   const a = e.target.closest("[data-act]");
   if (a && ACT[a.dataset.act]) {
     a.disabled = true; READ.clear(); S.actRead = null; S.inAct = true;

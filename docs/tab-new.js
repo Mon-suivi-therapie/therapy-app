@@ -98,10 +98,27 @@ function veilleBlock(t) {
 // ---------- 📝 journal libre (config n°22 : { notes: [{ id, date, heure, tag, t }] }) ----------
 const JN_TAGS = ["", "💭 Pensée", "😣 Symptôme", "💊 Traitement", "🏥 Médical", "🍼 Projet bébé", "🌿 Bien-être", "Autre"];
 const jnNotes = () => (cfg(22).notes || []).slice();
+// 🔒 journal secret : code choisi par toi (config n°29 : { salt, pin } ; on garde seulement une empreinte du code, jamais le code lui-même)
+const jnSecret = () => cfg(29).pin ? cfg(29) : null;
+async function jnHash(code, salt) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + "|" + code));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+const jnVerrou = () => { S.jnOuvert = false; S.jnEdit = null; S.jnQ = ""; S.jnOubli = false; };
+document.addEventListener("visibilitychange", () => { if (document.hidden && S.jnOuvert) { jnVerrou(); if (S.tab === "journal") render(); } });
 function renderJournal() {
+  const sec = jnSecret();
+  if (sec && !S.jnOuvert) {
+    return `<h2>🔒 Journal secret</h2><p class="muted">Ton journal est protégé. Rien n'est affiché tant que le code n'est pas tapé, et il se referme dès que tu changes de page ou que tu quittes l'appli.</p>
+    ${field("jnPinIn", "Mon code secret", "password", "")}${btn("🔓 Ouvrir mon journal", "jnunlock")}
+    <p>${btn(S.jnOubli ? "Annuler" : "J'ai oublié mon code", "jnoubli", "sec")}</p>
+    ${S.jnOubli ? box("info", `Pour enlever le code, tape le <b>mot de passe de ton compte</b> (celui de la connexion au site). Tes notes ne sont pas effacées.<br>${field("jnCompte", "Mot de passe du compte", "password", "")}${btn("Enlever le code", "jnreset", "sec")}`) : ""}`;
+  }
   const n = parisNow(), hh = String(n.h).padStart(2, "0") + ":" + String(n.m).padStart(2, "0");
   const ed = S.jnEdit ? jnNotes().find((x) => String(x.id) === String(S.jnEdit)) : null;
-  let h = `<h2>📝 Mon journal</h2><p class="muted">Un espace libre : écris ce que tu veux, quand tu veux, sans cases à remplir. Utile pour te souvenir de ce que tu voulais dire au médecin.</p>
+  let h = `<h2>📝 Mon journal ${sec ? "🔒" : ""}</h2><p class="muted">Un espace libre : écris ce que tu veux, quand tu veux, sans cases à remplir. Utile pour te souvenir de ce que tu voulais dire au médecin.</p>
+  ${sec ? `<p>${btn("🔒 Fermer mon journal", "jnlock", "sec")} ${btn("Enlever le code secret", "jnpinoff", "sec")}</p>`
+    : box("info", `🔒 <b>Rends ton journal secret</b> : choisis un code (au moins 4 caractères). Ensuite, rien ne s'affiche sans ce code.<div class="row">${field("jnPin1", "Mon code", "password", "")}${field("jnPin2", "Le même code encore", "password", "")}</div>${btn("🔒 Activer le code secret", "jnpinset")}`)}
   <h3>${ed ? "✏️ Modifier cette note" : "Nouvelle note"}</h3>
   <div class="row">${dateField("jnDate", "🗓️ Jour", ed ? ed.date : today(), today())}${field("jnHeure", "🕐 Heure", "time", ed ? ed.heure || "" : hh)}${sel("jnTag", "Thème (facultatif)", JN_TAGS, ed ? ed.tag || "" : "")}</div>
   ${area("jnTexte", "Ce que je veux écrire", ed ? ed.t : "", "Comment je me sens, ce qui s'est passé, ce que j'ai remarqué…")}
@@ -197,6 +214,28 @@ const ACT_NEW = {
   jncancel() { DIRTY.clear(); S.jnEdit = null; render(); },
   async jndel(el) { if (confirm("Supprimer cette note ?") && await saveCfg(22, { notes: jnNotes().filter((x) => String(x.id) !== el.dataset.id) })) { toast("Note supprimée"); render(); } },
   jnmore() { S.jnN += 30; render(); },
+  async jnpinset() {
+    const a = val("jnPin1"), b = val("jnPin2");
+    if (a.length < 4) return toast("Le code doit avoir au moins 4 caractères.");
+    if (a !== b) return toast("Les deux codes ne sont pas pareils.");
+    const salt = String(Date.now()) + Math.random().toString(36).slice(2);
+    if (await saveCfg(29, { salt, pin: await jnHash(a, salt) })) { S.jnOuvert = true; toast("🔒 Code secret activé. Retiens-le bien !"); render(); }
+  },
+  async jnunlock() {
+    const s = jnSecret(); if (!s) return render();
+    if ((await jnHash(val("jnPinIn"), s.salt)) === s.pin) { S.jnOuvert = true; S.jnOubli = false; render(); }
+    else { toast("❌ Code incorrect"); if ($("jnPinIn")) $("jnPinIn").value = ""; }
+  },
+  jnlock() { jnVerrou(); render(); },
+  jnoubli() { S.jnOubli = !S.jnOubli; render(); },
+  async jnpinoff() { if (confirm("Enlever le code secret ? Ton journal sera de nouveau visible sans code, et dans l'Historique.") && await saveCfg(29, {})) { toast("Code secret enlevé"); render(); } },
+  async jnreset() {
+    const { data } = await sb.auth.getSession(), email = data && data.session && data.session.user && data.session.user.email;
+    if (!email) return toast("Reconnecte-toi d'abord.");
+    const { error } = await sb.auth.signInWithPassword({ email, password: val("jnCompte") });
+    if (error) return toast("❌ Mot de passe du compte incorrect");
+    if (await saveCfg(29, {})) { jnVerrou(); S.jnOuvert = true; toast("Code enlevé : tu peux en choisir un nouveau"); render(); }
+  },
   // résultats d'examens
   async exsave() {
     const type = val("exType"), v = {};

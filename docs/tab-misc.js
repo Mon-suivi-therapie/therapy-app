@@ -142,7 +142,7 @@ function histoAutres() {
     ["👶 Mes séances de mouvements du bébé", ["Date", "Heure", "Résumé"], (cfg(13).seances || []).map((x) => ({ Date: x.date, Heure: x.heure, "Résumé": x.resume }))],
     ["🍼 Mes tétées", ["Date", "Heure", "Côté"], (cfg(17).tetees || []).slice().sort((a, b) => b.t - a.t).map((x) => { const d = new Date(x.t); return { Date: d.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" }), Heure: d.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }), "Côté": x.c }; })],
     ["🌷 Mon journal post-partum", ["Date", "Ressenti", "Note"], parJour(cfg(17).jours, (v) => ({ Ressenti: lst(v.sym), Note: v.note || "" }))],
-    ["📝 Mon journal libre", ["Date", "Heure", "Thème", "Texte"], (cfg(22).notes || []).slice().sort((a, b) => (String(b.date || "") + (b.heure || "")).localeCompare(String(a.date || "") + (a.heure || ""))).map((x) => ({ Date: x.date ? fr(x.date) : "", Heure: x.heure || "", "Thème": x.tag || "", Texte: x.t || "" }))],
+    // 📝 le journal libre est secret : il n'apparaît jamais ici
   ].filter(([, , L]) => L.length);
   if (!S_.length) return "";
   return `<h3>📒 Mes autres suivis</h3><p class="muted">Ici pour tout retrouver au même endroit. Pour modifier ou supprimer, va dans la page de ce suivi.</p>` + S_.map(([t, cols, L]) => fold(`${t} (${L.length})`, table(cols, L))).join("");
