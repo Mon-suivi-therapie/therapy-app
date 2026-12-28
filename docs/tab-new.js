@@ -96,7 +96,7 @@ function veilleBlock(t) {
 }
 
 // ---------- 📝 journal libre (config n°22 : { notes: [{ id, date, heure, tag, t }] }) ----------
-const JN_TAGS = ["", "💭 Pensée", "😣 Symptôme", "💊 Traitement", "🏥 Médical", "🍼 Projet bébé", "🌿 Bien-être", "Autre"];
+const JN_TAGS = ["", "💭 Pensée", "😊 Bonne journée", "😔 Journée difficile", "🏖️ Vacances", "✈️ Voyage / sortie", "🎉 Fête / anniversaire", "👨‍👩‍👧 Famille", "💑 Couple", "👭 Amis", "💼 Travail", "🏠 Maison", "🐾 Animaux", "🏃 Sport", "😴 Sommeil", "🍽️ Repas", "😣 Symptôme", "💊 Traitement", "🏥 Médical", "🍼 Projet bébé", "🌿 Bien-être", "Autre"];
 const jnNotes = () => (cfg(22).notes || []).slice();
 // 🔒 journal secret : code choisi par toi (config n°29 : { salt, pin } ; on garde seulement une empreinte du code, jamais le code lui-même)
 const jnSecret = () => cfg(29).pin ? cfg(29) : null;
