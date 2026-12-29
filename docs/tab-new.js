@@ -107,24 +107,25 @@ async function jnHash(code, salt) {
 const jnVerrou = () => { S.jnOuvert = false; S.jnEdit = null; S.jnQ = ""; S.jnOubli = false; };
 document.addEventListener("visibilitychange", () => { if (document.hidden && S.jnOuvert) { jnVerrou(); if (S.tab === "journal") render(); } });
 function renderJournal() {
-  const sec = jnSecret();
-  if (sec && !S.jnOuvert) {
-    return `<h2>🔒 Journal secret</h2><p class="muted">Ton journal est protégé. Rien n'est affiché tant que le code n'est pas tapé, et il se referme dès que tu changes de page ou que tu quittes l'appli.</p>
-    ${field("jnPinIn", "Mon code secret", "password", "")}${btn("🔓 Ouvrir mon journal", "jnunlock")}
-    <p>${btn(S.jnOubli ? "Annuler" : "J'ai oublié mon code", "jnoubli", "sec")}</p>
-    ${S.jnOubli ? box("info", `Pour enlever le code, tape le <b>mot de passe de ton compte</b> (celui de la connexion au site). Tes notes ne sont pas effacées.<br>${field("jnCompte", "Mot de passe du compte", "password", "")}${btn("Enlever le code", "jnreset", "sec")}`) : ""}`;
-  }
-  const ed = S.jnEdit ? jnNotes().find((x) => String(x.id) === String(S.jnEdit)) : null;
-  let h = `<h2>📝 Mon journal ${sec ? "🔒" : ""}</h2><p class="muted">Un espace libre : écris ce que tu veux, quand tu veux, sans cases à remplir. Utile pour te souvenir de ce que tu voulais dire au médecin.</p>
-  ${sec ? `<p>${btn("🔒 Fermer mon journal", "jnlock", "sec")} ${btn("Enlever le code secret", "jnpinoff", "sec")}</p>`
-    : box("info", `🔒 <b>Rends ton journal secret</b> : choisis un code (au moins 4 caractères). Ensuite, rien ne s'affiche sans ce code.<div class="row">${field("jnPin1", "Mon code", "password", "")}${field("jnPin2", "Le même code encore", "password", "")}</div>${btn("🔒 Activer le code secret", "jnpinset")}`)}
+  const sec = jnSecret(), ferme = sec && !S.jnOuvert;
+  const ed = !ferme && S.jnEdit ? jnNotes().find((x) => String(x.id) === String(S.jnEdit)) : null;
+  let h = `<h2>📝 Mon journal</h2><p class="muted">Un espace libre : écris ce que tu veux, quand tu veux, sans cases à remplir. Utile pour te souvenir de ce que tu voulais dire au médecin.</p>
   <h3>${ed ? "✏️ Modifier cette note" : "Nouvelle note"}</h3>
   <div class="row">${dateField("jnDate", "🗓️ Jour", ed ? ed.date : today(), today())}${sel("jnTag", "Thème (facultatif)", JN_TAGS, ed ? ed.tag || "" : "")}</div>
   ${area("jnTexte", "Ce que je veux écrire", ed ? ed.t : "", "Comment je me sens, ce qui s'est passé, ce que j'ai remarqué…")}
   ${btn(ed ? "💾 Enregistrer la modification" : "💾 Enregistrer cette note", "jnsave")}${ed ? btn("Annuler", "jncancel", "sec") : ""}`;
+  // 🔒 avec un code : on peut écrire sans code, mais les notes déjà écrites restent cachées
+  if (ferme) {
+    return h + `<hr><h3>🔒 Mes notes (secrètes)</h3><p class="muted">Tes notes déjà écrites sont cachées. Tape ton code pour les lire. Elles se recachent dès que tu changes de page ou que tu quittes l'appli.</p>
+    ${field("jnPinIn", "Mon code secret", "password", "")}${btn("🔓 Voir mes notes", "jnunlock")}
+    <p>${btn(S.jnOubli ? "Annuler" : "J'ai oublié mon code", "jnoubli", "sec")}</p>
+    ${S.jnOubli ? box("info", `Pour enlever le code, tape le <b>mot de passe de ton compte</b> (celui de la connexion au site). Tes notes ne sont pas effacées.<br>${field("jnCompte", "Mot de passe du compte", "password", "")}${btn("Enlever le code", "jnreset", "sec")}`) : ""}`;
+  }
+  h += sec ? `<hr><p>${btn("🔒 Cacher mes notes", "jnlock", "sec")} ${btn("Enlever le code secret", "jnpinoff", "sec")}</p>`
+    : `<hr>` + box("info", `🔒 <b>Rends tes notes secrètes</b> : choisis un code (au moins 4 caractères). Tu pourras toujours écrire sans code, mais pour relire tes notes il faudra le taper.<div class="row">${field("jnPin1", "Mon code", "password", "")}${field("jnPin2", "Le même code encore", "password", "")}</div>${btn("🔒 Activer le code secret", "jnpinset")}`);
   const all = jnNotes().sort((a, b) => (b.date + (b.heure || "")).localeCompare(a.date + (a.heure || "")) || b.id - a.id);
   const q = S.jnQ.trim().toLowerCase(), L = q ? all.filter((x) => (x.t + " " + (x.tag || "")).toLowerCase().includes(q)) : all;
-  h += `<hr><h3>📖 Mes notes (${all.length})</h3>${all.length > 3 ? field("jnQ", "🔎 Chercher un mot", "text", S.jnQ) : ""}`;
+  h += `<h3>📖 Mes notes (${all.length})</h3>${all.length > 3 ? field("jnQ", "🔎 Chercher un mot", "text", S.jnQ) : ""}`;
   if (!L.length) h += `<p class="muted">${all.length ? "Aucune note ne contient ce mot." : "Aucune note pour l'instant."}</p>`;
   h += L.slice(0, S.jnN).map((x) => `<div class="jn"><div class="jnh"><b>${fr(x.date)}</b> ${x.tag ? `<span class="tag">${esc(x.tag)}</span>` : ""}<span class="jnb">${btn("✏️", "jnedit", "", `data-id="${x.id}" title="Modifier"`)}${btn("🗑️", "jndel", "del", `data-id="${x.id}" title="Supprimer"`)}</span></div><div>${nl2br(x.t)}</div></div>`).join("");
   if (L.length > S.jnN) h += `<p>${btn("Voir les notes plus anciennes", "jnmore", "sec")}</p>`;
